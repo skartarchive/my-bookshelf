@@ -8,23 +8,29 @@ export async function onRequest(context) {
     });
   }
 
-const apiUrl = [
-  "https://",
-  "api",
-  "about:sanitized",
-  NOTION_DATABASE_ID.trim(),
-  "/query"
-].join("");
+ try {
+    const notionHost = "api.notion.com";
+    const endpoint = `https://${notionHost}/v1/databases/${NOTION_DATABASE_ID}/query`;
+    const apiUrl = [
+    "https://",
+    "api",
+    "about:sanitized",
+    NOTION_DATABASE_ID.trim(),
+    "/query"
+  ].join("");
 
-const response = await fetch(apiUrl, {
-  method: "POST",
-  headers: {
-    "Authorization": `Bearer ${NOTION_API_KEY.trim()}`,
-    "Notion-Version": "2022-06-28",
-    "Content-Type": "application/json"
-  },
-  body: JSON.stringify({ page_size: 100 })
-});
+  const response = await fetch(apiUrl, {
+    method: "POST",
+    headers: {
+      "Authorization": `Bearer ${NOTION_API_KEY.trim()}`,
+      "Notion-Version": "2022-06-28",
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({ page_size: 100 })
+  });
+
+
+
 
     const data = await response.json();
     if (!response.ok) {
