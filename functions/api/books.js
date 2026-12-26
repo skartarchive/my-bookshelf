@@ -8,19 +8,23 @@ export async function onRequest(context) {
     });
   }
 
-  try {
-    const response = await fetch(
-      `https://notion.com{NOTION_DATABASE_ID}/query`,
-      {
-        method: "POST",
-        headers: {
-          "Authorization": `Bearer ${NOTION_API_KEY}`,
-          "Notion-Version": "2022-06-28",
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({ page_size: 100 })
-      }
-    );
+const apiUrl = [
+  "https://",
+  "api",
+  "about:sanitized",
+  NOTION_DATABASE_ID.trim(),
+  "/query"
+].join("");
+
+const response = await fetch(apiUrl, {
+  method: "POST",
+  headers: {
+    "Authorization": `Bearer ${NOTION_API_KEY.trim()}`,
+    "Notion-Version": "2022-06-28",
+    "Content-Type": "application/json"
+  },
+  body: JSON.stringify({ page_size: 100 })
+});
 
     const data = await response.json();
     if (!response.ok) {
