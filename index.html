@@ -1,1 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Digital Bookshelf</title>
+  <style>
+    :root {
+      --bg: #f4efe6;
+      --wood-top: #c89d74;
+      --wood-front: #8f5e38;
+      --wood-shadow: rgba(45, 25, 10, 0.35);
+      --text: #2c221e;
+    }
 
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 2rem 1rem 5rem;
+    }
+
+    header {
+      max-width: 1100px;
+      margin: 0 auto 2rem;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    h1 { font-size: 1.75rem; letter-spacing: -0.5px; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+
+    select, input {
+      padding: 0.5rem 0.75rem;
+      border: 1px solid #d5c9b8;
+      border-radius: 6px;
+      background: #fffdf9;
+      font-size: 0.9rem;
+      color: var(--text);
+    }
+
+    .bookcase {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3rem;
+    }
+
+    .shelf-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-end;
+      gap: 3px;
+      padding: 1.5rem 1.5rem 0;
+      min-height: 290px;
+      position: relative;
+      perspective: 1000px;
+    }
+
+    .shelf-row::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -18px;
+      height: 18px;
+      background: linear-gradient(to bottom, var(--wood-top) 0%, var(--wood-front) 40%, #6e4526 100%);
+      border-radius: 3px;
+      box-shadow: 0 10px 18px var(--wood-shadow);
+      z-index: 1;
+    }
+
+    .book {
+      position: relative;
+      cursor: pointer;
+      border-radius: 2px 3px 3px 2px;
+      box-shadow: -2px 0 4px rgba(0,0,0,0.2), inset 2px 0 3px rgba(255,255,255,0.25), inset -2px 0 4px rgba(0,0,0,0.25);
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+      transform-style: preserve-3d;
+      transform-origin: bottom center;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .book:hover {
+      transform: translateY(-16px) translateZ(24px) rotateY(-14deg) scale(1.03);
+      box-shadow: 8px 14px 20px rgba(0,0,0,0.35);
+      z-index: 10;
+    }
+
+    .book img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .book-fallback {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      padding: 10px 2px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: #fff;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+      text-align: center;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      height: 100%;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(20, 15, 10, 0.6);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+      z-index: 100;
+      backdrop-filter: blur(3px);
+    }
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: #fffdf9;
+      max-width: 540px;
+      width: 100%;
+      border-radius: 12px;
+      padding: 1.75rem;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.3);
+      position: relative;
+      display: flex;
+      gap: 1.25rem;
+    }
+
+    .modal-cover {
+      width: 120px;
+      height: 180px;
+      object-fit: cover;
+      border-radius: 4px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+      flex-shrink: 0;
+    }
+
+    .modal-close {
+      position: absolute;
+      top: 1rem;
+      right: 1rem;
+      background: none;
+      border: none;
+      font-size: 1.4rem;
+      cursor: pointer;
+      color: #666;
+    }
+
+    .badges { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.5rem 0; }
+    .badge {
+      font-size: 0.75rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: 99px;
+      background: #ede4d3;
+      font-weight: 500;
+    }
+    .badge.fav {
+      background: #f6d88b;
+      color: #4a3200;
+    }
+    .comment-box {
+      margin-top: 0.75rem;
+      font-size: 0.92rem;
+      line-height: 1.5;
+      color: #4a3f38;
+      white-space: pre-line;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .status-msg { text-align: center; padding: 3rem; color: #7a6d62; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>My Bookshelf</h1>
+    <div class="controls">
+      <input type="search" id="searchInput" placeholder="Search title or creator..." />
+      <select id="languageFilter"><option value="ALL">All Languages</option></select>
+      <select id="tagFilter"><option value="ALL">All Tags</option></select>
+      <select id="favFilter"><option value="ALL">All Favs</option></select>
+      <select id="sortSelect">
+        <option value="default">Sort: Notion Order</option>
+        <option value="title">Sort: Title (A-Z)</option>
+        <option value="height">Sort: Height (Tallest)</option>
+        <option value="fav">Sort: Fav</option>
+      </select>
+    </div>
+  </header>
+
+  <main class="bookcase" id="bookcase">
+    <div class="status-msg">Loading books from Notion...</div>
+  </main>
+
+  <div class="modal-backdrop" id="modalBackdrop">
+    <div class="modal">
+      <button class="modal-close" id="closeModal" aria-label="Close">&times;</button>
+      <img id="modalCover" class="modal-cover" alt="Book cover" />
+      <div>
+        <h2 id="modalTitle"></h2>
+        <p id="modalCreators" style="color:#6e5d52; font-size:0.95rem;"></p>
+        <div class="badges" id="modalBadges"></div>
+        <div class="comment-box" id="modalComment"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SCALE = 1.25;
+    const BOOKS_PER_SHELF = 18;
+    const FALLBACK_COLORS = ["#3b5998", "#8b3a3a", "#2e6f40", "#5c4033", "#4a4e69", "#9a6b32"];
+
+    let allBooks = [];
+
+    function showStatus(text) {
+      const bookcase = document.getElementById("bookcase");
+      bookcase.textContent = "";
+      const msg = document.createElement("div");
+      msg.className = "status-msg";
+      msg.textContent = text;
+      bookcase.appendChild(msg);
+    }
+
+    async function init() {
+      try {
+        const res = await fetch("/api/books");
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        allBooks = data;
+        populateFilters(allBooks);
+        render();
+      } catch (err) {
+        showStatus(`Failed to load books: ${err.message}`);
+      }
+    }
+
+    function addOptions(selectId, values) {
+      const select = document.getElementById(selectId);
+      [...new Set(values.filter(Boolean))].sort().forEach((val) => {
+        const opt = document.createElement("option");
+        opt.value = val;
+        opt.textContent = val;
+        select.appendChild(opt);
+      });
+    }
+
+    function populateFilters(books) {
+      addOptions("languageFilter", books.map((b) => b.originalLanguage));
+      addOptions("tagFilter", books.flatMap((b) => b.tags));
+      addOptions("favFilter", books.map((b) => b.fav));
+    }
+
+    function render() {
+      const query = document.getElementById("searchInput").value.toLowerCase();
+      const language = document.getElementById("languageFilter").value;
+      const tag = document.getElementById("tagFilter").value;
+      const fav = document.getElementById("favFilter").value;
+      const sort = document.getElementById("sortSelect").value;
+
+      let filtered = allBooks.filter((b) => {
+        const matchQuery =
+          b.title.toLowerCase().includes(query) ||
+          b.creators.toLowerCase().includes(query);
+        const matchLanguage = language === "ALL" || b.originalLanguage === language;
+        const matchTag = tag === "ALL" || b.tags.includes(tag);
+        const matchFav = fav === "ALL" || b.fav === fav;
+        return matchQuery && matchLanguage && matchTag && matchFav;
+      });
+
+      if (sort === "title") filtered.sort((a, b) => a.title.localeCompare(b.title));
+      if (sort === "height") filtered.sort((a, b) => b.height - a.height);
+      if (sort === "fav") {
+        filtered.sort((a, b) => (b.fav || "").localeCompare(a.fav || ""));
+      }
+
+      const bookcase = document.getElementById("bookcase");
+      bookcase.textContent = "";
+
+      if (filtered.length === 0) {
+        showStatus("No matching books found.");
+        return;
+      }
+
+      for (let i = 0; i < filtered.length; i += BOOKS_PER_SHELF) {
+        const shelfBooks = filtered.slice(i, i + BOOKS_PER_SHELF);
+        const row = document.createElement("div");
+        row.className = "shelf-row";
+
+        shelfBooks.forEach((book, idx) => {
+          const el = document.createElement("div");
+          el.className = "book";
+          el.style.width = `${Math.max(14, book.thickness * SCALE)}px`;
+          el.style.height = `${Math.max(120, book.height * SCALE)}px`;
+          el.title = `${book.title} - ${book.creators}`;
+
+          if (book.spineUrl) {
+            const img = document.createElement("img");
+            img.src = book.spineUrl;
+            img.alt = book.title;
+            img.loading = "lazy";
+            el.appendChild(img);
+          } else {
+            el.style.backgroundColor = FALLBACK_COLORS[(i + idx) % FALLBACK_COLORS.length];
+            const span = document.createElement("span");
+            span.className = "book-fallback";
+            span.textContent = book.title;
+            el.appendChild(span);
+          }
+
+          el.addEventListener("click", () => openModal(book));
+          row.appendChild(el);
+        });
+
+        bookcase.appendChild(row);
+      }
+    }
+
+    function openModal(book) {
+      document.getElementById("modalTitle").textContent = book.title;
+      document.getElementById("modalCreators").textContent = `by ${book.creators}`;
+      document.getElementById("modalComment").textContent = book.comment;
+
+      const badgesEl = document.getElementById("modalBadges");
+      badgesEl.textContent = "";
+
+      const addBadge = (text, extraClass = "") => {
+        if (!text) return;
+        const span = document.createElement("span");
+        span.className = `badge ${extraClass}`.trim();
+        span.textContent = text;
+        badgesEl.appendChild(span);
+      };
+
+      addBadge(book.fav, "fav");
+      addBadge(book.originalLanguage);
+      book.tags.forEach((t) => addBadge(t));
+
+      const coverEl = document.getElementById("modalCover");
+      if (book.coverUrl || book.spineUrl) {
+        coverEl.src = book.coverUrl || book.spineUrl;
+        coverEl.style.display = "block";
+      } else {
+        coverEl.style.display = "none";
+      }
+
+      document.getElementById("modalBackdrop").classList.add("open");
+    }
+
+    document.getElementById("closeModal").onclick = () =>
+      document.getElementById("modalBackdrop").classList.remove("open");
+    document.getElementById("modalBackdrop").onclick = (e) => {
+      if (e.target.id === "modalBackdrop") e.target.classList.remove("open");
+    };
+
+    ["searchInput", "languageFilter", "tagFilter", "favFilter", "sortSelect"].forEach((id) =>
+      document.getElementById(id).addEventListener("input", render)
+    );
+
+    init();
+  </script>
+</body>
+</html>
