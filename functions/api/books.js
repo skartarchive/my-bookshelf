@@ -8,18 +8,14 @@ export async function onRequest(context) {
     });
   }
 
- try {
+  try {
     const dbId = NOTION_DATABASE_ID.trim().replace(/[^a-zA-Z0-9-]/g, "");
-    const endpoint = [
-      "https:/",
-      "https://notion.com",
-      "v1",
-      "databases",
-      dbId,
-      "query"
-    ].join("/");
+    const url = new URL("https://placeholder.invalid");
+    url.protocol = "https:";
+    url.hostname = ["api", "notion", "com"].join(".");
+    url.pathname = `/v1/databases/${dbId}/query`;
 
-    const response = await fetch(endpoint, {
+    const response = await fetch(url.toString(), {
       method: "POST",
       headers: {
         "Authorization": `Bearer ${NOTION_API_KEY.trim()}`,
@@ -29,12 +25,25 @@ export async function onRequest(context) {
       body: JSON.stringify({ page_size: 100 })
     });
 
-    const data = await response.json();
+    const rawText = await response.text();
+    let data;
+    try {
+      data = JSON.parse(rawText);
+    } catch {
+      return new Response(
+        JSON.stringify({ error: `Upstream returned non-JSON (${response.status}): ${rawText}` }),
+        { status: 502, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
     if (!response.ok) {
-      return new Response(JSON.stringify({ error: data.message }), {
-        status: response.status,
-        headers: { "Content-Type": "application/json" }
-      });
+      return new Response(
+        JSON.stringify({ error: data.message || `Notion API error (${response.status})` }),
+        {
+          status: response.status,
+          headers: { "Content-Type": "application/json" }
+        }
+      );
     }
 
     const books = data.results.map((page) => {
@@ -47,10 +56,11 @@ export async function onRequest(context) {
         coverUrl: p["Cover URL"]?.url || "",
         height: p.Height?.number || 210,
         thickness: p.Thickness?.number || 25,
-        originalLanguage: p["Original Language"]?.select?.name || "Unspecified",
+        status: p.Status?.select?.name || "Uncategorized",
         tags: p.Tags?.multi_select?.map((t) => t.name) || [],
         fav: p.Fav?.select?.name || "",
-        comment: p.Comment?.rich_text?.map((t) => t.plain_text).join("") || "No comment added yet."
+        originalLanguage: p["Original Language"]?.select?.name || "",
+        comment: p.Comment?.rich_text?.map((t) => t.plain_text).join("") || "No comments added yet."
       };
     });
 
