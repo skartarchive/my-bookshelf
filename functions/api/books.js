@@ -66,7 +66,7 @@ export async function onRequest(context) {
         coverUrl: p["Cover URL"]?.url || "",
         height: p.Height?.number || 210,
         thickness: p.Thickness?.number || 25,
-        status: p.Status?.select?.name || "Uncategorized",
+        notionStatus: p.Status?.select?.name || "",
         tags: p.Tags?.multi_select?.map((t) => t.name) || [],
         fav: p.Fav?.select?.name || "",
         originalLanguage: p["Original Language"]?.select?.name || "",
