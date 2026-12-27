@@ -138,7 +138,7 @@
 
     .modal {
       background: #fffdf9;
-      max-width: 540px;
+      max-width: 560px;
       width: 100%;
       border-radius: 12px;
       padding: 1.75rem;
@@ -146,6 +146,11 @@
       position: relative;
       display: flex;
       gap: 1.25rem;
+    }
+
+    .modal-body {
+      flex: 1;
+      min-width: 0;
     }
 
     .modal-cover {
@@ -176,19 +181,26 @@
       background: #ede4d3;
       font-weight: 500;
     }
-    .badge.fav {
-      background: #f6d88b;
-      color: #4a3200;
+
+    .section-label {
+      margin-top: 0.85rem;
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #7a6d62;
     }
-    .comment-box {
-      margin-top: 0.75rem;
+
+    .notes-box {
+      margin-top: 0.25rem;
       font-size: 0.92rem;
       line-height: 1.5;
       color: #4a3f38;
       white-space: pre-line;
-      max-height: 200px;
+      max-height: 160px;
       overflow-y: auto;
     }
+
     .status-msg { text-align: center; padding: 3rem; color: #7a6d62; }
   </style>
 </head>
@@ -197,10 +209,9 @@
   <header>
     <h1>My Bookshelf</h1>
     <div class="controls">
-      <input type="search" id="searchInput" placeholder="Search title or creator..." />
-      <select id="languageFilter"><option value="ALL">All Languages</option></select>
+      <input type="search" id="searchInput" placeholder="Search title, creator, or summary..." />
+      <select id="statusFilter"><option value="ALL">All Statuses</option></select>
       <select id="tagFilter"><option value="ALL">All Tags</option></select>
-      <select id="favFilter"><option value="ALL">All Favs</option></select>
       <select id="sortSelect">
         <option value="default">Sort: Notion Order</option>
         <option value="title">Sort: Title (A-Z)</option>
@@ -216,13 +227,18 @@
 
   <div class="modal-backdrop" id="modalBackdrop">
     <div class="modal">
-      <button class="modal-close" id="closeModal" aria-label="Close">&times;</button>
+      <button class="modal-close" id="closeModal">&times;</button>
       <img id="modalCover" class="modal-cover" alt="Book cover" />
-      <div>
+      <div class="modal-body">
         <h2 id="modalTitle"></h2>
         <p id="modalCreators" style="color:#6e5d52; font-size:0.95rem;"></p>
         <div class="badges" id="modalBadges"></div>
-        <div class="comment-box" id="modalComment"></div>
+        <div id="modalSummarySection">
+          <div class="section-label">Summary</div>
+          <div class="notes-box" id="modalSummary"></div>
+        </div>
+        <div class="section-label">Comment</div>
+        <div class="notes-box" id="modalComment"></div>
       </div>
     </div>
   </div>
@@ -234,72 +250,72 @@
 
     let allBooks = [];
 
-    function showStatus(text) {
-      const bookcase = document.getElementById("bookcase");
-      bookcase.textContent = "";
-      const msg = document.createElement("div");
-      msg.className = "status-msg";
-      msg.textContent = text;
-      bookcase.appendChild(msg);
-    }
-
     async function init() {
       try {
         const res = await fetch("/api/books");
-        const data = await res.json();
+        const rawText = await res.text();
+        let data;
+        try {
+          data = JSON.parse(rawText);
+        } catch {
+          throw new Error(`Endpoint returned non-JSON (${res.status}): ${rawText}`);
+        }
         if (data.error) throw new Error(data.error);
         allBooks = data;
         populateFilters(allBooks);
         render();
       } catch (err) {
-        showStatus(`Failed to load books: ${err.message}`);
+        document.getElementById("bookcase").innerHTML =
+          `<div class="status-msg">Failed to load books: ${err.message}</div>`;
       }
     }
 
-    function addOptions(selectId, values) {
-      const select = document.getElementById(selectId);
-      [...new Set(values.filter(Boolean))].sort().forEach((val) => {
-        const opt = document.createElement("option");
-        opt.value = val;
-        opt.textContent = val;
-        select.appendChild(opt);
-      });
-    }
-
     function populateFilters(books) {
-      addOptions("languageFilter", books.map((b) => b.originalLanguage));
-      addOptions("tagFilter", books.flatMap((b) => b.tags));
-      addOptions("favFilter", books.map((b) => b.fav));
+      const statuses = [...new Set(books.map((b) => b.status))];
+      const tags = [...new Set(books.flatMap((b) => b.tags))];
+
+      const statusEl = document.getElementById("statusFilter");
+      statuses.forEach((s) => {
+        const opt = document.createElement("option");
+        opt.value = s;
+        opt.textContent = s;
+        statusEl.appendChild(opt);
+      });
+
+      const tagEl = document.getElementById("tagFilter");
+      tags.forEach((t) => {
+        const opt = document.createElement("option");
+        opt.value = t;
+        opt.textContent = t;
+        tagEl.appendChild(opt);
+      });
     }
 
     function render() {
       const query = document.getElementById("searchInput").value.toLowerCase();
-      const language = document.getElementById("languageFilter").value;
+      const status = document.getElementById("statusFilter").value;
       const tag = document.getElementById("tagFilter").value;
-      const fav = document.getElementById("favFilter").value;
       const sort = document.getElementById("sortSelect").value;
 
-      let filtered = allBooks.filter((b) => {
+      const filtered = allBooks.filter((b) => {
         const matchQuery =
           b.title.toLowerCase().includes(query) ||
-          b.creators.toLowerCase().includes(query);
-        const matchLanguage = language === "ALL" || b.originalLanguage === language;
+          b.creators.toLowerCase().includes(query) ||
+          (b.summary || "").toLowerCase().includes(query);
+        const matchStatus = status === "ALL" || b.status === status;
         const matchTag = tag === "ALL" || b.tags.includes(tag);
-        const matchFav = fav === "ALL" || b.fav === fav;
-        return matchQuery && matchLanguage && matchTag && matchFav;
+        return matchQuery && matchStatus && matchTag;
       });
 
       if (sort === "title") filtered.sort((a, b) => a.title.localeCompare(b.title));
       if (sort === "height") filtered.sort((a, b) => b.height - a.height);
-      if (sort === "fav") {
-        filtered.sort((a, b) => (b.fav || "").localeCompare(a.fav || ""));
-      }
+      if (sort === "fav") filtered.sort((a, b) => b.fav.localeCompare(a.fav));
 
       const bookcase = document.getElementById("bookcase");
-      bookcase.textContent = "";
+      bookcase.innerHTML = "";
 
       if (filtered.length === 0) {
-        showStatus("No matching books found.");
+        bookcase.innerHTML = `<div class="status-msg">No matching books found.</div>`;
         return;
       }
 
@@ -342,20 +358,31 @@
       document.getElementById("modalCreators").textContent = `by ${book.creators}`;
       document.getElementById("modalComment").textContent = book.comment;
 
+      const summarySection = document.getElementById("modalSummarySection");
+      const summaryEl = document.getElementById("modalSummary");
+      if (book.summary) {
+        summaryEl.textContent = book.summary;
+        summarySection.style.display = "block";
+      } else {
+        summaryEl.textContent = "";
+        summarySection.style.display = "none";
+      }
+
       const badgesEl = document.getElementById("modalBadges");
-      badgesEl.textContent = "";
+      badgesEl.innerHTML = "";
+      const labels = [
+        book.status,
+        book.originalLanguage,
+        book.fav,
+        ...book.tags
+      ].filter(Boolean);
 
-      const addBadge = (text, extraClass = "") => {
-        if (!text) return;
-        const span = document.createElement("span");
-        span.className = `badge ${extraClass}`.trim();
-        span.textContent = text;
-        badgesEl.appendChild(span);
-      };
-
-      addBadge(book.fav, "fav");
-      addBadge(book.originalLanguage);
-      book.tags.forEach((t) => addBadge(t));
+      labels.forEach((text) => {
+        const badge = document.createElement("span");
+        badge.className = "badge";
+        badge.textContent = text;
+        badgesEl.appendChild(badge);
+      });
 
       const coverEl = document.getElementById("modalCover");
       if (book.coverUrl || book.spineUrl) {
@@ -370,11 +397,12 @@
 
     document.getElementById("closeModal").onclick = () =>
       document.getElementById("modalBackdrop").classList.remove("open");
+
     document.getElementById("modalBackdrop").onclick = (e) => {
       if (e.target.id === "modalBackdrop") e.target.classList.remove("open");
     };
 
-    ["searchInput", "languageFilter", "tagFilter", "favFilter", "sortSelect"].forEach((id) =>
+    ["searchInput", "statusFilter", "tagFilter", "sortSelect"].forEach((id) =>
       document.getElementById(id).addEventListener("input", render)
     );
 
