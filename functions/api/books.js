@@ -9,28 +9,25 @@ export async function onRequest(context) {
   }
 
  try {
-    const notionHost = "api.notion.com";
-    const endpoint = `https://${notionHost}/v1/databases/${NOTION_DATABASE_ID}/query`;
-    const apiUrl = [
-    "https://",
-    "api",
-    "about:sanitized",
-    NOTION_DATABASE_ID.trim(),
-    "/query"
-  ].join("");
+    const dbId = NOTION_DATABASE_ID.trim().replace(/[^a-zA-Z0-9-]/g, "");
+    const endpoint = [
+      "https:/",
+      "https://notion.com",
+      "v1",
+      "databases",
+      dbId,
+      "query"
+    ].join("/");
 
-  const response = await fetch(apiUrl, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${NOTION_API_KEY.trim()}`,
-      "Notion-Version": "2022-06-28",
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({ page_size: 100 })
-  });
-
-
-
+    const response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${NOTION_API_KEY.trim()}`,
+        "Notion-Version": "2022-06-28",
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ page_size: 100 })
+    });
 
     const data = await response.json();
     if (!response.ok) {
