@@ -11,6 +11,8 @@
       --wood-front: #8f5e38;
       --wood-shadow: rgba(45, 25, 10, 0.35);
       --text: #2c221e;
+      --collected: #2e6f40;
+      --wishlist: #c87a19;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -23,7 +25,7 @@
 
     header {
       max-width: 1100px;
-      margin: 0 auto 2rem;
+      margin: 0 auto 1.25rem;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
@@ -37,15 +39,52 @@
       display: flex;
       flex-wrap: wrap;
       gap: 0.6rem;
+      align-items: center;
     }
 
-    select, input {
+    select, input, .action-btn {
       padding: 0.5rem 0.75rem;
       border: 1px solid #d5c9b8;
       border-radius: 6px;
       background: #fffdf9;
       font-size: 0.9rem;
       color: var(--text);
+    }
+
+    .action-btn {
+      cursor: pointer;
+      font-weight: 600;
+      border-color: #c89d74;
+      transition: background 0.2s ease;
+    }
+
+    .action-btn:hover {
+      background: #efe5d6;
+    }
+
+    .shared-banner {
+      max-width: 1100px;
+      margin: 0 auto 1.5rem;
+      padding: 0.8rem 1rem;
+      border-radius: 8px;
+      background: #ede4d3;
+      border: 1px solid #c89d74;
+      display: none;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      font-size: 0.9rem;
+    }
+
+    .shared-banner.open {
+      display: flex;
+    }
+
+    .shared-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
     }
 
     .bookcase {
@@ -99,6 +138,27 @@
       transform: translateY(-16px) translateZ(24px) rotateY(-14deg) scale(1.03);
       box-shadow: 8px 14px 20px rgba(0,0,0,0.35);
       z-index: 10;
+    }
+
+    .book.status-collected::before,
+    .book.status-wishlist::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      right: 4px;
+      width: 7px;
+      height: 16px;
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .book.status-collected::before {
+      background: var(--collected);
+    }
+
+    .book.status-wishlist::before {
+      background: var(--wishlist);
     }
 
     .book img {
@@ -182,6 +242,27 @@
       font-weight: 500;
     }
 
+    .status-picker {
+      margin-top: 0.75rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .status-picker label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #7a6d62;
+    }
+
+    .status-picker select:disabled {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
     .section-label {
       margin-top: 0.85rem;
       font-size: 0.75rem;
@@ -210,7 +291,12 @@
     <h1>My Bookshelf</h1>
     <div class="controls">
       <input type="search" id="searchInput" placeholder="Search title, creator, or summary..." />
-      <select id="statusFilter"><option value="ALL">All Statuses</option></select>
+      <select id="statusFilter" aria-label="Filter by Status">
+        <option value="ALL">Status: All</option>
+        <option value="Collected">Collected</option>
+        <option value="Wishlist">Wishlist</option>
+        <option value="Not collected">Not collected</option>
+      </select>
       <select id="tagFilter"><option value="ALL">All Tags</option></select>
       <select id="sortSelect">
         <option value="default">Sort: Notion Order</option>
@@ -218,8 +304,17 @@
         <option value="height">Sort: Height (Tallest)</option>
         <option value="fav">Sort: Fav</option>
       </select>
+      <button type="button" class="action-btn" id="shareStatusBtn">Share Status link</button>
     </div>
   </header>
+
+  <div class="shared-banner" id="sharedBanner">
+    <span>Viewing a friend's shared <strong>Status</strong> list. Your saved marks on this device are unchanged.</span>
+    <div class="shared-actions">
+      <button type="button" class="action-btn" id="mergeSharedBtn">Save to my device</button>
+      <button type="button" class="action-btn" id="exitSharedBtn">Back to my Status</button>
+    </div>
+  </div>
 
   <main class="bookcase" id="bookcase">
     <div class="status-msg">Loading books from Notion...</div>
@@ -233,6 +328,14 @@
         <h2 id="modalTitle"></h2>
         <p id="modalCreators" style="color:#6e5d52; font-size:0.95rem;"></p>
         <div class="badges" id="modalBadges"></div>
+        <div class="status-picker">
+          <label for="modalStatusSelect">Status</label>
+          <select id="modalStatusSelect">
+            <option value="Not collected">Not collected</option>
+            <option value="Collected">Collected</option>
+            <option value="Wishlist">Wishlist</option>
+          </select>
+        </div>
         <div id="modalSummarySection">
           <div class="section-label">Summary</div>
           <div class="notes-box" id="modalSummary"></div>
@@ -247,10 +350,111 @@
     const SCALE = 1.25;
     const BOOKS_PER_SHELF = 18;
     const FALLBACK_COLORS = ["#3b5998", "#8b3a3a", "#2e6f40", "#5c4033", "#4a4e69", "#9a6b32"];
+    const STORAGE_KEY = "bookshelf_local_status_v1";
+    const DEFAULT_STATUS = "Not collected";
+    const VALID_STATUSES = new Set(["Collected", "Wishlist", "Not collected"]);
 
     let allBooks = [];
+    let localStatuses = loadLocalStatuses();
+    let sharedStatuses = readSharedStatusesFromHash();
+    let activeBookId = null;
+
+    function toCompactId(id) {
+      return String(id || "").replace(/-/g, "").toLowerCase();
+    }
+
+    function loadLocalStatuses() {
+      try {
+        const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+        const clean = {};
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          Object.entries(parsed).forEach(([k, v]) => {
+            const key = toCompactId(k);
+            if (/^[0-9a-f]{32}$/.test(key) && (v === "Collected" || v === "Wishlist")) {
+              clean[key] = v;
+            }
+          });
+        }
+        return clean;
+      } catch {
+        return {};
+      }
+    }
+
+    function saveLocalStatuses(map) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(map));
+      } catch {
+        // Ignore storage errors in restricted browsing modes
+      }
+    }
+
+    function buildShareUrl(statusMap) {
+      const collected = [];
+      const wishlist = [];
+      Object.entries(statusMap).forEach(([compactId, st]) => {
+        if (st === "Collected") collected.push(compactId);
+        if (st === "Wishlist") wishlist.push(compactId);
+      });
+
+      const params = new URLSearchParams();
+      if (collected.length) params.set("c", collected.join(","));
+      if (wishlist.length) params.set("w", wishlist.join(","));
+
+      const shareUrl = new URL(window.location.href);
+      shareUrl.hash = params.toString();
+      return shareUrl.toString();
+    }
+
+    function readSharedStatusesFromHash() {
+      const rawHash = window.location.hash.replace(/^#/, "");
+      if (!rawHash) return null;
+
+      const params = new URLSearchParams(rawHash);
+      if (!params.has("c") && !params.has("w")) return null;
+
+      const map = {};
+      const parseList = (str, label) => {
+        if (!str) return;
+        str.split(",").forEach((item) => {
+          const id = item.trim().toLowerCase();
+          if (/^[0-9a-f]{32}$/.test(id)) {
+            map[id] = label;
+          }
+        });
+      };
+
+      parseList(params.get("c"), "Collected");
+      parseList(params.get("w"), "Wishlist");
+      return map;
+    }
+
+    function getActiveStatusMap() {
+      return sharedStatuses !== null ? sharedStatuses : localStatuses;
+    }
+
+    function getBookStatus(bookId) {
+      const statusMap = getActiveStatusMap();
+      const val = statusMap[toCompactId(bookId)];
+      return VALID_STATUSES.has(val) ? val : DEFAULT_STATUS;
+    }
+
+    function setLocalBookStatus(bookId, newStatus) {
+      const key = toCompactId(bookId);
+      if (newStatus === "Collected" || newStatus === "Wishlist") {
+        localStatuses[key] = newStatus;
+      } else {
+        delete localStatuses[key];
+      }
+      saveLocalStatuses(localStatuses);
+    }
+
+    function syncSharedBanner() {
+      document.getElementById("sharedBanner").classList.toggle("open", sharedStatuses !== null);
+    }
 
     async function init() {
+      syncSharedBanner();
       try {
         const res = await fetch("/api/books");
         const rawText = await res.text();
@@ -271,17 +475,7 @@
     }
 
     function populateFilters(books) {
-      const statuses = [...new Set(books.map((b) => b.status))];
       const tags = [...new Set(books.flatMap((b) => b.tags))];
-
-      const statusEl = document.getElementById("statusFilter");
-      statuses.forEach((s) => {
-        const opt = document.createElement("option");
-        opt.value = s;
-        opt.textContent = s;
-        statusEl.appendChild(opt);
-      });
-
       const tagEl = document.getElementById("tagFilter");
       tags.forEach((t) => {
         const opt = document.createElement("option");
@@ -293,16 +487,17 @@
 
     function render() {
       const query = document.getElementById("searchInput").value.toLowerCase();
-      const status = document.getElementById("statusFilter").value;
+      const statusFilter = document.getElementById("statusFilter").value;
       const tag = document.getElementById("tagFilter").value;
       const sort = document.getElementById("sortSelect").value;
 
       const filtered = allBooks.filter((b) => {
+        const currentStatus = getBookStatus(b.id);
         const matchQuery =
           b.title.toLowerCase().includes(query) ||
           b.creators.toLowerCase().includes(query) ||
           (b.summary || "").toLowerCase().includes(query);
-        const matchStatus = status === "ALL" || b.status === status;
+        const matchStatus = statusFilter === "ALL" || currentStatus === statusFilter;
         const matchTag = tag === "ALL" || b.tags.includes(tag);
         return matchQuery && matchStatus && matchTag;
       });
@@ -325,11 +520,14 @@
         row.className = "shelf-row";
 
         shelfBooks.forEach((book, idx) => {
+          const currentStatus = getBookStatus(book.id);
           const el = document.createElement("div");
           el.className = "book";
+          if (currentStatus === "Collected") el.classList.add("status-collected");
+          if (currentStatus === "Wishlist") el.classList.add("status-wishlist");
           el.style.width = `${Math.max(14, book.thickness * SCALE)}px`;
           el.style.height = `${Math.max(120, book.height * SCALE)}px`;
-          el.title = `${book.title} - ${book.creators}`;
+          el.title = `${book.title} - ${book.creators} (${currentStatus})`;
 
           if (book.spineUrl) {
             const img = document.createElement("img");
@@ -354,9 +552,14 @@
     }
 
     function openModal(book) {
+      activeBookId = book.id;
       document.getElementById("modalTitle").textContent = book.title;
       document.getElementById("modalCreators").textContent = `by ${book.creators}`;
       document.getElementById("modalComment").textContent = book.comment;
+
+      const modalStatusEl = document.getElementById("modalStatusSelect");
+      modalStatusEl.value = getBookStatus(book.id);
+      modalStatusEl.disabled = sharedStatuses !== null;
 
       const summarySection = document.getElementById("modalSummarySection");
       const summaryEl = document.getElementById("modalSummary");
@@ -371,7 +574,6 @@
       const badgesEl = document.getElementById("modalBadges");
       badgesEl.innerHTML = "";
       const labels = [
-        book.status,
         book.originalLanguage,
         book.fav,
         ...book.tags
@@ -394,6 +596,51 @@
 
       document.getElementById("modalBackdrop").classList.add("open");
     }
+
+    document.getElementById("modalStatusSelect").addEventListener("change", (e) => {
+      if (!activeBookId || sharedStatuses !== null) return;
+      setLocalBookStatus(activeBookId, e.target.value);
+      render();
+    });
+
+    document.getElementById("shareStatusBtn").addEventListener("click", async () => {
+      const btn = document.getElementById("shareStatusBtn");
+      const urlToCopy = buildShareUrl(getActiveStatusMap());
+      try {
+        await navigator.clipboard.writeText(urlToCopy);
+        btn.textContent = "Link copied!";
+        setTimeout(() => { btn.textContent = "Share Status link"; }, 1800);
+      } catch {
+        window.prompt("Copy this Status link to share:", urlToCopy);
+      }
+    });
+
+    document.getElementById("mergeSharedBtn").addEventListener("click", () => {
+      if (!sharedStatuses) return;
+      Object.entries(sharedStatuses).forEach(([compactId, st]) => {
+        if (st === "Collected" || st === "Wishlist") {
+          localStatuses[compactId] = st;
+        }
+      });
+      saveLocalStatuses(localStatuses);
+      sharedStatuses = null;
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      syncSharedBanner();
+      render();
+    });
+
+    document.getElementById("exitSharedBtn").addEventListener("click", () => {
+      sharedStatuses = null;
+      history.replaceState(null, "", window.location.pathname + window.location.search);
+      syncSharedBanner();
+      render();
+    });
+
+    window.addEventListener("hashchange", () => {
+      sharedStatuses = readSharedStatusesFromHash();
+      syncSharedBanner();
+      render();
+    });
 
     document.getElementById("closeModal").onclick = () =>
       document.getElementById("modalBackdrop").classList.remove("open");
